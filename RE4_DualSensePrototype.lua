@@ -32,6 +32,11 @@ local motors = {
     enum_value("via.hid.AdaptiveTriggerMotor", "LAnalogTriggerMotor"),
     enum_value("via.hid.AdaptiveTriggerMotor", "RAnalogTriggerMotor"),
 }
+-- Equipment IDs linked to wp5000WeaponAdaptiveFeedBackUserData.
+local knife_equipment = {
+    [5000] = true, [5001] = true, [5002] = true, [5003] = true,
+    [5006] = true, [6107] = true, [6108] = true, [6305] = true,
+}
 local player_mode = enum_value("chainsaw.PlayerDefine.AdaptiveFeedBackControlMode", "Player")
 local calculate = method("chainsaw.PlayerManager", "updatePlayerAdaptiveFeedBackParam(chainsaw.PlayerBaseContext)")
 local calculate_mercenaries = method("chainsaw.PlayerManager",
@@ -135,7 +140,8 @@ local function player_state(connected)
     if not connected or not native or native:get_address() ~= connected:get_address() then
         return nil, "DualSense is not the active player pad"
     end
-    return input, "weapon " .. tostring(head:call("get_EquipWeaponID()")), context, manager:call("get_PlayerManager()")
+    local weapon_id = head:call("get_EquipWeaponID()")
+    return input, "weapon " .. tostring(weapon_id), context, manager:call("get_PlayerManager()"), weapon_id
 end
 
 local function apply_motor(input, motor, parameter, analog, status)
@@ -183,7 +189,7 @@ local function tick()
     end
 
     local device = connected_dualsense()
-    local input, status, context, manager = player_state(device)
+    local input, status, context, manager, weapon_id = player_state(device)
     if not armed then
         input, status = nil, "disarmed"
     elseif reframework:is_drawing_ui() then
@@ -211,7 +217,12 @@ local function tick()
     active_device_address = device:get_address()
     local params = manager:get_field("AdaptiveTriggerFeedbackParams")
     for side, motor in ipairs(motors) do
-        apply_motor(input, motor, params:get_element(motor), read_analog[side]:call(device), status)
+        if side == 1 and knife_equipment[weapon_id] then
+            -- The knife profiles leave L2 free. The manager can still supply the slung gun's L2.
+            clear_motor(input, motor)
+        else
+            apply_motor(input, motor, params:get_element(motor), read_analog[side]:call(device), status)
+        end
     end
 end
 
